@@ -1,0 +1,74 @@
+name: Fast Sync macOS preview
+on:
+  push:
+    branches: ["fast-sync/develop"]
+    paths:
+      - ".github/workflows/fast-sync-macos-preview.yml"
+      - "scripts/prepare-fast-sync-macos-preview.mjs"
+      - "src/**"
+      - "src-tauri/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: fast-sync-macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-preview:
+    name: macOS Universal preview DMG
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@d86e0fa8f147d6539442c26a61ebba8becc19489
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target"
+      - uses: emscripten-core/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021
+        with:
+          version: 4.0.20
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run test:render -- src/components/FastSyncSetting.test.tsx src/components/Settings.test.tsx
+      - run: node scripts/prepare-fast-sync-macos-preview.mjs
+      - name: Build independent Universal app (no updater artifacts)
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: npx tauri build --target universal-apple-darwin --bundles app --features custom-protocol
+      - name: Validate and package preview DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="target/universal-apple-darwin/release/bundle/macos/Tine Fast Sync Preview.app"
+          test -d "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "io.github.tine08680.FastSyncPreview"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+          if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$plist" >/dev/null 2>&1; then
+            echo "::error::Preview must not register the official URL scheme"; exit 1
+          fi
+          codesign --verify --deep --strict "$app"
+          mkdir -p preview-out "$RUNNER_TEMP/tine-fast-sync-dmg"
+          ditto "$app" "$RUNNER_TEMP/tine-fast-sync-dmg/Tine Fast Sync Preview.app"
+          ln -s /Applications "$RUNNER_TEMP/tine-fast-sync-dmg/Applications"
+          hdiutil create -volname "Tine Fast Sync Preview" -srcfolder "$RUNNER_TEMP/tine-fast-sync-dmg" -ov -format UDZO preview-out/Tine-Fast-Sync-macOS-Universal-preview.dmg
+          hdiutil verify preview-out/Tine-Fast-Sync-macOS-Universal-preview.dmg
+          (cd preview-out && shasum -a 256 *.dmg > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tine-Fast-Sync-macOS-Universal-preview
+          path: preview-out/*
+          if-no-files-found: error
+          retention-days: 14
