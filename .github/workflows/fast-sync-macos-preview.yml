@@ -45,6 +45,7 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: ". -> target"
+          cache-on-failure: true
       - uses: emscripten-core/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021
         with:
           version: 4.0.20
@@ -56,7 +57,7 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: "-"
         run: npx tauri build --target ${{ matrix.target }} --bundles app --features custom-protocol
-      - name: Validate and package preview DMG
+      - name: Validate preview app
         shell: bash
         run: |
           set -euo pipefail
@@ -65,11 +66,28 @@ jobs:
           plist="$app/Contents/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "io.github.tine08680.FastSyncPreview"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
-          lipo -verify_arch ${{ matrix.arch }} "$app/Contents/MacOS/$executable"
+          # Apple lipo expects the input file BEFORE its command.
+          lipo "$app/Contents/MacOS/$executable" -verify_arch ${{ matrix.arch }}
+          test "$(lipo "$app/Contents/MacOS/$executable" -archs)" = "${{ matrix.arch }}"
           if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$plist" >/dev/null 2>&1; then
             echo "::error::Preview must not register the official URL scheme"; exit 1
           fi
           codesign --verify --deep --strict "$app"
+          mkdir -p app-out
+          ditto -c -k --sequesterRsrc --keepParent "$app" "app-out/Tine-Fast-Sync-macOS-${{ matrix.arch }}.app.zip"
+          (cd app-out && shasum -a 256 *.zip > SHA256SUMS.txt)
+      - name: Upload validated app fallback
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tine-Fast-Sync-macOS-${{ matrix.arch }}-app
+          path: app-out/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Package preview DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="target/${{ matrix.target }}/release/bundle/macos/Tine Fast Sync Preview.app"
           mkdir -p preview-out "$RUNNER_TEMP/tine-fast-sync-dmg"
           ditto "$app" "$RUNNER_TEMP/tine-fast-sync-dmg/Tine Fast Sync Preview.app"
           ln -s /Applications "$RUNNER_TEMP/tine-fast-sync-dmg/Applications"
