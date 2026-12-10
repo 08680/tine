@@ -36,3 +36,7 @@
 ## 维护
 
 定期获取 upstream/master，审查变更后合并到 fast-sync/develop。解决冲突并运行五平台门禁；每次合并都做复盘和变更说明。上游的正式发行及发布工作流不在 Fork 中直接使用，除非完成独立身份和签名系统配置。
+
+## CI 查看入口
+
+开发分支：`fast-sync/develop`。构建运行记录见 https://github.com/08680/tine/actions 。首次创建分支后如没有自动运行记录，应检查 Fork 的 Actions 是否已启用；分支后续提交按 push 事件触发五平台门禁。通过门禁不等同于已经发布可安装包。
