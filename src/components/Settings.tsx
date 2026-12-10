@@ -65,6 +65,7 @@ import { TraySettings } from "./TraySettings";
 import { AlwaysAskSetting } from "./AlwaysAskSetting";
 import { ContentWidthFields } from "./ContentWidthFields";
 import { QueryExportLimitSetting } from "./QueryExportLimitSetting";
+import { FastSyncSetting } from "./FastSyncSetting";
 import { GitAutocommitSetting } from "./GitAutocommitSetting";
 import { SeenSettings } from "./SeenSettings";
 import { GraphPublish } from "./GraphPublish";
@@ -336,6 +337,7 @@ export function Settings(): JSX.Element {
                 <HomePageSetting />
                 <GraphPublish /><QueryExportLimitSetting />
                 <GitAutocommitSetting />
+                <FastSyncSetting />
                 <SeenSettings />
               </Show>
               <Show when={tab() === "sharing" && sharingAvailable()}>

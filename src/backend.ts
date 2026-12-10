@@ -901,6 +901,15 @@ class TauriBackend implements Backend {
   onCustomCssChanged(cb: (change: CustomCssChange) => void) { return this.on("graph-custom-css-changed", cb); }
   editCustomCss() { return this.call<void>("edit_custom_css"); }
   editGlobalCss() { return this.call<void>("edit_global_css"); }
+  fastSyncList(connection: import("./fastSync").FastSyncConnection, page: number) {
+    return this.call<import("./fastSync").FastSyncList>("fast_sync_list", { connection, page });
+  }
+  fastSyncInspect(connection: import("./fastSync").FastSyncConnection, path: string) {
+    return this.call<import("./fastSync").FastSyncInspection>("fast_sync_inspect", { connection, path });
+  }
+  fastSyncImport(connection: import("./fastSync").FastSyncConnection, note: import("./fastSync").FastSyncInspection) {
+    return this.call<void>("fast_sync_import", { connection, path: note.path, version: note.version, expectedFingerprint: note.fingerprint });
+  }
   gitAutocommitStatus() {
     return this.call<GitAutocommitStatus>("git_autocommit_status");
   }

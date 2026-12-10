@@ -2173,3 +2173,14 @@ test = "src-tauri/src/owner/git_mobile_tests.rs#a_lock_replaced_between_check_an
 oracle = false
 note = "D-20261029-GSL: explicit click only, under RUN_LOCK, on the guard-checked index.lock and same-gitdir aside path. Recheck regular empty stale lock and offered times; rename aside, verify the moved token, then delete. A changed replacement is hard-linked back without replacing another lock; failed restoration preserves the named aside file. Crash may leave an aside file; no graph/index/ref write. Frozen third-party holders, clock skew and native check-to-call limits are documented in storage-contract I-8."
 mutations = "fs::hard_link=1, fs::remove_file=2, fs::rename=1"
+
+
+[[site]]
+file = "src-tauri/src/fast_sync/storage.rs"
+fn = "import_missing"
+domain = "graph"
+guard = "crates/tine-store/src/transaction.rs#PagePlan::path"
+test = "src-tauri/src/fast_sync/storage.rs#imports_missing_and_refuses_overwrite"
+oracle = false
+note = "FNS preview: only explicitly requested absent Markdown pages; PagePlan::create and Input::Refuse deliver via PageHost, no replacement or deletion. A stale absence is refused by the host."
+mutations = ".create=1"

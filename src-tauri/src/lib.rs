@@ -30,6 +30,7 @@ mod device_io;
 mod drafts;
 #[cfg(test)]
 mod edit_kind_guard_tests;
+mod fast_sync;
 mod file_lock;
 mod flight;
 mod flight_store;
@@ -1230,6 +1231,9 @@ pub fn run() {
             close_graph_window,
             tine_open_devtools,
             tray::tray_apply,
+            fast_sync::fast_sync_list,
+            fast_sync::fast_sync_inspect,
+            fast_sync::fast_sync_import,
             git_settings::git_autocommit_status,
             git_setup::git_clone_graph,
             git_setup::git_init_graph,
