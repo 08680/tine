@@ -3,6 +3,11 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
+# Cargo/TOML needs native absolute paths on Git Bash (not /d/a/...).
+if command -v cygpath >/dev/null 2>&1; then
+  root="$(cygpath -m "$root")"
+  work="$(cygpath -m "$work")"
+fi
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/src"
 cat > "$work/Cargo.toml" <<TOML

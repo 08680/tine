@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: [ubuntu-22.04, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -48,7 +48,15 @@ jobs:
       - name: Check entire native app
         run: cargo check --locked -p tine --lib --features custom-protocol
       - name: Run native Fast Sync tests
+        if: runner.os != 'Windows'
         run: "cargo test --locked -p tine --lib --features custom-protocol fast_sync::"
+      # Windows runner previously linked the full Tauri test executable but
+      # failed at startup (STATUS_ENTRYPOINT_NOT_FOUND). Test the same portable
+      # Rust source without the GUI DLLs; still check the full app above.
+      - name: Run Windows portable Fast Sync core tests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/test-fast-sync-core.sh
       - name: Audit storage write sites
         if: runner.os == 'Linux'
         run: cargo test --locked -p tine-store --test integration every_content_mutation_has_a_reviewed_owner
@@ -79,7 +87,7 @@ jobs:
 
   ios:
     name: iOS / device and simulator compile gate
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "14.0"
