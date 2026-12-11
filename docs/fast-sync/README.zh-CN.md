@@ -63,3 +63,9 @@ npx tauri build
 - Tine 原有写入路径静态审计 1 项通过，新写点纳入写入清单。
 - 完整 Tauri 构建在 Linux 环境因缺少 glib-2.0 系统开发库被阻断；未生成安装包。
 - 尚未对真实 Fast Note Sync 实例执行网络联调；REST 兼容性依据所列版本源码及 DTO fixture。其他操作系统尚未编译和实机验证。
+
+## 315 权限错误排查
+
+Tine Fast Sync 使用独立客户端标识 `TineFastSync`（X-Client），不是 ObsidianPlugin。请在 FNS 令牌管理中手动创建独立 API 令牌：协议 REST、客户端类型 TineFastSync、笔记读取（note_r）、允许访问测试 Vault。不要扩大原 Obsidian 令牌权限；无需写权限。旧预览版未发送客户端标识，若暂时测试旧版，独立只读令牌的客户端类型可设为 *，待升级后改为 TineFastSync。
+
+315 也可能是 Vault 白名单不匹配；请核对名称（含大小写）。新版本按服务端 details 分类，同时不显示原始服务端详情，以避免泄漏路径和令牌等敏感信息。

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 const MAX_BODY: usize = 8 * 1024 * 1024;
 const PAGE_SIZE: usize = 100;
+const CLIENT_TYPE: &str = "TineFastSync";
 
 #[derive(Deserialize)]
 pub(crate) struct Connection {
@@ -19,6 +20,7 @@ struct Envelope<T> {
     code: i32,
     status: bool,
     data: Option<T>,
+    details: Option<serde_json::Value>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,22 +122,26 @@ impl Fns {
         })
     }
 
-    async fn get<T: serde::de::DeserializeOwned>(
-        &self,
-        endpoint: &str,
-        params: &[(&str, &str)],
-    ) -> Result<T, String> {
+    fn request(&self, endpoint: &str, params: &[(&str, &str)]) -> reqwest::RequestBuilder {
         let mut url = self.origin.clone();
         let path = format!("{}/api/{}", url.path().trim_end_matches('/'), endpoint);
         url.set_path(&path);
         url.query_pairs_mut()
             .append_pair("vault", &self.connection.vault)
             .extend_pairs(params.iter().copied());
-        let mut response = self
-            .client
-            .get(url)
+        self.client.get(url)
             .bearer_auth(self.connection.token.trim())
-            .send()
+            .header("X-Client", CLIENT_TYPE)
+            .header("X-Client-Name", "Tine Fast Sync")
+            .header("User-Agent", "TineFastSync/0.1")
+    }
+
+    async fn get<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T, String> {
+        let mut response = self.request(endpoint, params).send()
             .await
             .map_err(|_| "Server unreachable or TLS verification failed")?;
         if !response.status().is_success() {
@@ -155,15 +161,7 @@ impl Fns {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let envelope: Envelope<T> =
-            serde_json::from_slice(&bytes).map_err(|_| "Unexpected Fast Note Sync response")?;
-        if !envelope.status || envelope.code != 1 {
-            return Err(format!(
-                "Fast Note Sync refused request (code {})",
-                envelope.code
-            ));
-        }
-        envelope.data.ok_or_else(|| "Missing response data".into())
+        decode_response(&bytes)
     }
 
     pub(super) async fn list(&self, page: usize) -> Result<ListResult, String> {
@@ -219,6 +217,30 @@ impl Fns {
     }
 }
 
+// Decode failure envelopes before attempting to deserialize a success DTO.
+fn decode_response<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    let envelope: Envelope<serde_json::Value> =
+        serde_json::from_slice(bytes).map_err(|_| "Unexpected Fast Note Sync response")?;
+    if !envelope.status || envelope.code != 1 {
+        // Never echo arbitrary server details: they can contain paths or secrets.
+        let details = envelope.details.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
+        return Err(match envelope.code {
+            315 if details.starts_with("Vault access restricted:") =>
+                "Fast Note Sync (315): token does not allow this Vault. Check the exact Vault name and token Vault restrictions.".into(),
+            315 =>
+                "Fast Note Sync (315): token scope restricted. Create a dedicated REST token with client TineFastSync and note read (note_r) permission for this Vault.".into(),
+            314 =>
+                "Fast Note Sync (314): token bound to another client. Create a dedicated manual API token for TineFastSync.".into(),
+            312 => "Fast Note Sync (312): token IP restriction. Check the allowed client IP.".into(),
+            313 => "Fast Note Sync (313): token User-Agent restriction. Check the allowed TineFastSync/0.1 identifier.".into(),
+            310 => "Fast Note Sync (310): token expired. Create a new token.".into(),
+            code => format!("Fast Note Sync refused request (code {code})"),
+        });
+    }
+    serde_json::from_value(envelope.data.ok_or("Missing response data")?)
+        .map_err(|_| "Unexpected Fast Note Sync response data".into())
+}
+
 pub(super) fn fingerprint(content: &str) -> String {
     format!("{:x}", Sha256::digest(content.as_bytes()))
 }
@@ -246,6 +268,34 @@ mod tests {
         assert_eq!(note.version, 4);
         assert_eq!(note.content_hash, protocol::hash32(&note.content));
         assert_ne!(fingerprint("Aa"), fingerprint("BB"));
+    }
+    #[test]
+    fn explains_scope_errors_without_echoing_server_details() {
+        for (details, expected) in [
+            ("Permission denied: /api/notes", "note_r"),
+            ("Vault access restricted: private-vault", "Vault"),
+        ] {
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "code":315,"status":false,"details":details,"data":{"unexpected":"private"}
+            })).unwrap();
+            let error = decode_response::<RemoteList>(&bytes).err().unwrap();
+            assert!(error.contains(expected));
+            assert!(!error.contains(details));
+            assert!(!error.contains("private"));
+        }
+    }
+    #[test]
+    fn sends_native_client_identity_and_bearer_token() {
+        let fns = Fns::new(Connection {
+            server: "https://example.com".into(),
+            token: "test-token".into(),
+            vault: "test".into(),
+        }).unwrap();
+        let request = fns.request("notes", &[]).build().unwrap();
+        assert_eq!(request.headers()["x-client"], "TineFastSync");
+        assert_eq!(request.headers()["authorization"], "Bearer test-token");
+        assert_eq!(request.url().path(), "/api/notes");
+        assert!(!request.url().as_str().contains("test-token"));
     }
     #[test]
     fn refuses_insecure_or_embedded_credentials() {

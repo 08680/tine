@@ -61,6 +61,7 @@ export function FastSyncSetting() {
   return <Show when={isTauri()}>
     <Field label="Tine Fast Sync (experimental)" hint={<>
       <p>Connect to an existing Fast Note Sync server. Preview Markdown notes and import individual missing pages. No automatic sync, upload, overwrite or delete yet. Credentials are kept only while this panel is open.</p>
+      <p>In Fast Note Sync, create a dedicated API token: protocol REST, client TineFastSync, note read (note_r), and access to the selected Vault. Do not reuse a client-bound Obsidian token.</p>
       <div style={{ display: "grid", gap: "8px", "max-width": "100%" }}>
         <label>HTTPS server <input class="settings-input" style={{ width: "100%" }} value={server()} disabled={busy()} placeholder="https://nas.example" onInput={e => { setServer(e.currentTarget.value); reset(); }} /></label>
         <label>Vault <input class="settings-input" style={{ width: "100%" }} value={vault()} disabled={busy()} onInput={e => { setVault(e.currentTarget.value); reset(); }} /></label>
