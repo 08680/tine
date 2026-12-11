@@ -73,7 +73,7 @@ pub(super) struct Fns {
     connection: Connection,
 }
 impl Fns {
-    pub(super) fn new(connection: Connection) -> Result<Self, String> {
+    pub(super) fn new(mut connection: Connection) -> Result<Self, String> {
         let origin =
             reqwest::Url::parse(connection.server.trim()).map_err(|_| "Invalid server URL")?;
         // HTTPS only. Never send authorization to a redirect or put it in URLs.
@@ -86,6 +86,7 @@ impl Fns {
         {
             return Err("Use an HTTPS server URL without credentials, query or fragment.".into());
         }
+        connection.token = normalize_token(&connection.token)?.to_owned();
         if connection.token.trim().is_empty()
             || connection.token.len() > 8192
             || connection.vault.trim().is_empty()
@@ -217,6 +218,25 @@ impl Fns {
     }
 }
 
+// Accept a copied Authorization value as well as a raw token. Do not log credentials.
+fn normalize_token(input: &str) -> Result<&str, String> {
+    let input = input.trim();
+    let token = match input.split_once(char::is_whitespace) {
+        Some((prefix, rest)) if prefix.eq_ignore_ascii_case("Bearer") => rest.trim(),
+        _ => input,
+    };
+    if token.is_empty()
+        || token.eq_ignore_ascii_case("Bearer")
+        || token.chars().any(char::is_whitespace)
+        || token.starts_with('{')
+        || token.starts_with('"')
+        || token.starts_with('[')
+    {
+        return Err("Paste only the API token from Fast Note Sync, not a configuration block, token ID, or URL.".into());
+    }
+    Ok(token)
+}
+
 // Decode failure envelopes before attempting to deserialize a success DTO.
 fn decode_response<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     let envelope: Envelope<serde_json::Value> =
@@ -233,6 +253,12 @@ fn decode_response<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, St
                 "Fast Note Sync (314): token bound to another client. Create a dedicated manual API token for TineFastSync.".into(),
             312 => "Fast Note Sync (312): token IP restriction. Check the allowed client IP.".into(),
             313 => "Fast Note Sync (313): token User-Agent restriction. Check the allowed TineFastSync/0.1 identifier.".into(),
+            308 if details.starts_with("Token has been rotated") =>
+                "Fast Note Sync (308): token was rotated. Copy the new API token from the server.".into(),
+            308 if details.starts_with("Token has been revoked") =>
+                "Fast Note Sync (308): token was revoked or no longer exists. Create a new manual API token.".into(),
+            308 => "Fast Note Sync (308): invalid API token. Copy the complete newly created token (not its name or ID) from the same server.".into(),
+            307 | 309 => "Fast Note Sync: missing API token. Paste the complete token from your server.".into(),
             310 => "Fast Note Sync (310): token expired. Create a new token.".into(),
             code => format!("Fast Note Sync refused request (code {code})"),
         });
@@ -269,6 +295,32 @@ mod tests {
         assert_eq!(note.content_hash, protocol::hash32(&note.content));
         assert_ne!(fingerprint("Aa"), fingerprint("BB"));
     }
+    #[test]
+    fn accepts_raw_and_bearer_tokens_but_not_config_blocks() {
+        assert_eq!(normalize_token(" token.example.sig ").unwrap(), "token.example.sig");
+        assert_eq!(normalize_token("Bearer token.example.sig").unwrap(), "token.example.sig");
+        assert_eq!(normalize_token("bearer  token.example.sig").unwrap(), "token.example.sig");
+        assert!(normalize_token("{\"token\":\"abc\"}").is_err());
+        assert!(normalize_token("token id").is_err());
+        assert!(normalize_token("Bearer ").is_err());
+    }
+
+    #[test]
+    fn explains_invalid_and_rotated_tokens_without_exposing_details() {
+        for (details, expected) in [
+            ("Token has been rotated", "rotated"),
+            ("Token has been revoked or no longer exists", "revoked"),
+            ("unexpected private data", "invalid API token"),
+        ] {
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "code":308,"status":false,"details":details
+            })).unwrap();
+            let error = decode_response::<RemoteList>(&bytes).err().unwrap();
+            assert!(error.contains(expected));
+            assert!(!error.contains("private"));
+        }
+    }
+
     #[test]
     fn explains_scope_errors_without_echoing_server_details() {
         for (details, expected) in [
