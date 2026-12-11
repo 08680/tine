@@ -8,11 +8,11 @@ const MAX_BODY: usize = 8 * 1024 * 1024;
 const PAGE_SIZE: usize = 100;
 const CLIENT_TYPE: &str = "TineFastSync";
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct Connection {
-    server: String,
-    token: String,
-    vault: String,
+    pub(super) server: String,
+    pub(super) token: String,
+    pub(super) vault: String,
 }
 
 #[derive(Deserialize)]
@@ -70,7 +70,7 @@ pub(crate) struct Inspection {
 pub(super) struct Fns {
     origin: reqwest::Url,
     client: reqwest::Client,
-    connection: Connection,
+    pub(super) connection: Connection,
 }
 impl Fns {
     pub(super) fn new(mut connection: Connection) -> Result<Self, String> {

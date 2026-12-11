@@ -7,7 +7,7 @@
 //! test; adding a command means adding its name here.
 
 /// Every registered command's name (last path segment), sorted.
-pub(crate) const KNOWN_COMMANDS: [&str; 253] = [
+pub(crate) const KNOWN_COMMANDS: [&str; 256] = [
     "add_defender_exclusion",
     "app_architecture",
     "app_platform",
@@ -57,9 +57,12 @@ pub(crate) const KNOWN_COMMANDS: [&str; 253] = [
     "edit_global_css",
     "empty_asset_trash",
     "export_query_subtrees",
+    "fast_sync_forget_config",
     "fast_sync_import",
     "fast_sync_inspect",
     "fast_sync_list",
+    "fast_sync_load_config",
+    "fast_sync_save_config",
     "forget_known_graph",
     "forget_seen_page",
     "forget_seen_state",

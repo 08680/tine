@@ -191,3 +191,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_System_JobObjects", "Win3
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
+
+# Fast Sync: use the macOS system Keychain, never a plaintext token file.
+[target.'cfg(target_os = "macos")'.dependencies.security-framework]
+version = "=3.7.0"

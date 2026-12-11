@@ -642,6 +642,9 @@ export interface Backend {
   editCustomCss(): Promise<void>;
   editGlobalCss(): Promise<void>;
   /** Settings → Graph → Git (ADR 0078): the bound graph's autocommit status. */
+  fastSyncSaveConfig?(connection: import("./fastSync").FastSyncConnection): Promise<boolean>;
+  fastSyncLoadConfig?(): Promise<import("./fastSync").FastSyncConnection | null>;
+  fastSyncForgetConfig?(): Promise<void>;
   fastSyncList?(connection: import("./fastSync").FastSyncConnection, page: number): Promise<import("./fastSync").FastSyncList>;
   fastSyncInspect?(connection: import("./fastSync").FastSyncConnection, path: string): Promise<import("./fastSync").FastSyncInspection>;
   fastSyncImport?(connection: import("./fastSync").FastSyncConnection, note: import("./fastSync").FastSyncInspection): Promise<void>;

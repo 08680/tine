@@ -1,4 +1,5 @@
 //! Experimental Fast Note Sync client: phase 1, REST preview and guarded import.
+mod config;
 mod protocol;
 mod storage;
 mod transport;
@@ -83,4 +84,22 @@ pub(crate) async fn fast_sync_import(
         Ok(())
     })
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn fast_sync_save_config(connection: Connection, app: tauri::AppHandle, ctx: GraphContext<'_>) -> Result<bool, String> {
+    let slot = slot_for_context(&ctx)?;
+    off_ui(move || config::save(&app, &slot.root_key, Fns::new(connection)?.connection)).await
+}
+
+#[tauri::command]
+pub(crate) async fn fast_sync_load_config(app: tauri::AppHandle, ctx: GraphContext<'_>) -> Result<Option<Connection>, String> {
+    let slot = slot_for_context(&ctx)?;
+    off_ui(move || config::load(&app, &slot.root_key)).await
+}
+
+#[tauri::command]
+pub(crate) async fn fast_sync_forget_config(app: tauri::AppHandle, ctx: GraphContext<'_>) -> Result<(), String> {
+    let slot = slot_for_context(&ctx)?;
+    off_ui(move || config::forget(&app, &slot.root_key)).await
 }

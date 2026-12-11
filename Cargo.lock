@@ -5100,6 +5100,7 @@ dependencies = [
  "rustls",
  "rustls-platform-verifier",
  "same-file",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2",
