@@ -1,3 +1,5 @@
+# Include the exact revision in the run title for preview traceability.
+run-name: Fast Sync macOS preview (${{ github.sha }})
 name: Fast Sync macOS preview
 on:
   push:
